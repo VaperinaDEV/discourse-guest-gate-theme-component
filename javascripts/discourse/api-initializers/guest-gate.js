@@ -1,6 +1,5 @@
 import { apiInitializer } from "discourse/lib/api";
 import GuestGateModal from "../components/modal/guest-gate";
-import { cleanupLightboxes } from "discourse/lib/lightbox";
 import { currentPath, trackGuestGateEvent } from "../lib/guest-gate-analytics";
 
 const SESSION_KEY = "discourse-guest-gate:shown";
@@ -57,15 +56,26 @@ function createGateController(api, modal) {
     });
 
     if (usesLightbox()) {
-      api.onAppEvent("lightbox:opened", () => {
-        if (!currentPageEligible || shouldStopForSession()) {
-          return;
-        }
+      // Core has no event for an opening lightbox, so catch the click before
+      // the lightbox does. The capture phase runs ahead of its own listener.
+      document.addEventListener("click", interceptLightboxClick, true);
+    }
+  }
 
-        if (scheduleGate("lightbox")) {
-          cleanupLightboxes();
-        }
-      });
+  function interceptLightboxClick(event) {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      !event.target.closest?.(".cooked a.lightbox")
+    ) {
+      return;
+    }
+
+    if (scheduleGate("lightbox")) {
+      event.preventDefault();
+      event.stopPropagation();
     }
   }
 
